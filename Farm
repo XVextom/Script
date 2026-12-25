@@ -444,6 +444,55 @@ local function getNearestEnemy(myPos, maxDistance, ignoredName)
 	return nearest
 end
 
+local charactersFolder = workspace:WaitForChild("Characters")
+local MAX_TARGETS = 50
+
+local function getTargetsInRadius(position, radius)
+	local excluded = { charactersFolder }
+	if localPlayer.Character then
+		table.insert(excluded, localPlayer.Character)
+	end
+
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluded
+
+	local targets = {}
+	local seen = {}
+
+	for _, part in ipairs(workspace:GetPartBoundsInRadius(position, radius, params)) do
+		local model = part:FindFirstAncestorOfClass("Model")
+		local humanoid = nil
+		while model do
+			humanoid = model:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				break
+			end
+			model = model:FindFirstAncestorOfClass("Model")
+		end
+
+		local key = humanoid and model or part
+		if not seen[key] and (not humanoid or humanoid.Health > 0) then
+			seen[key] = true
+			local hitPart = humanoid and model:FindFirstChild("HumanoidRootPart") or part
+			table.insert(targets, {
+				part = hitPart,
+				alive = humanoid ~= nil,
+				distance = (hitPart.Position - position).Magnitude,
+			})
+		end
+	end
+
+	table.sort(targets, function(a, b)
+		if a.alive ~= b.alive then
+			return a.alive
+		end
+		return a.distance < b.distance
+	end)
+
+	return targets
+end
+
 connect(runService.Heartbeat, function()
 	if not state.Enabled then
 		return
