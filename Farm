@@ -18,11 +18,10 @@ local enemiesFolder = workspace:WaitForChild("Enemies")
 local localPlayer = players.LocalPlayer
 
 local IGNORED_NAME = "Blank Buddy"
-local SKILL_INTERVAL = 10
-local HAKI_INTERVAL = 5
+local SKILL_INTERVAL = 1
+local HAKI_INTERVAL = 1
 local EQUIP_INTERVAL = 1
-local ITEM_OPTIONS = { "Melee", "Blox Fruit", "Sword", "Gun" }
-local SPEED_MODES = { "CFrame", "Velocity" }
+local ITEM_OPTIONS = { "Melee", "Blox Fruit", "Sword" }
 
 local state = {
 	Enabled = false,
@@ -30,16 +29,15 @@ local state = {
 	Interval = 0.1,
 	NearestEnabled = false,
 	Item = ITEM_OPTIONS[1],
-	Speed = 300,
-	Height = 20,
-	DetectDistance = 1000,
+	Speed = 500,
+	Height = 30,
+	DetectDistance = 10000,
 	AutoHaki = false,
 	AutoV4 = false,
 	AutoV3 = false,
 	Noclip = false,
 	SpeedEnabled = false,
-	SpeedMode = SPEED_MODES[1],
-	SpeedValue = 50,
+	SpeedValue = 200,
 }
 
 local connections = {}
@@ -48,6 +46,9 @@ local lastHaki = 0
 local lastV4 = 0
 local lastV3 = 0
 local lastEquip = 0
+local hasTarget = false
+local previousNoclip = false
+local renders = {}
 
 local function connect(signal, callback)
 	local connection = signal:Connect(callback)
@@ -134,8 +135,8 @@ if not parented then
 	screenGui.Parent = localPlayer:WaitForChild("PlayerGui")
 end
 
-local WIDTH = 400
-local HEIGHT = 762
+local WIDTH = 340
+local HEIGHT = 386
 
 local main = create("Frame", {
 	Name = "Main",
@@ -188,18 +189,27 @@ for _, button in ipairs({ hideDot, closeDot }) do
 	end)
 end
 
-local function makeCard(y, height, title, stateKey)
+local homePage = create("Frame", {
+	Name = "Home",
+	Size = UDim2.fromOffset(320, 332),
+	Position = UDim2.fromOffset(10, 44),
+	BackgroundColor3 = Color3.fromRGB(17, 17, 19),
+	BorderSizePixel = 0,
+	Parent = main,
+}, { corner(12), stroke(Color3.fromRGB(38, 38, 44)) })
+
+local function makeCard(parent, x, y, width, height, title, stateKey)
 	local card = create("Frame", {
-		Size = UDim2.new(1, -32, 0, height),
-		Position = UDim2.fromOffset(16, y),
+		Size = UDim2.fromOffset(width, height),
+		Position = UDim2.fromOffset(x, y),
 		BackgroundColor3 = Color3.fromRGB(19, 19, 22),
 		BorderSizePixel = 0,
-		Parent = main,
-	}, { corner(10), stroke(Color3.fromRGB(38, 38, 44)) })
+		Parent = parent,
+	}, { corner(8), stroke(Color3.fromRGB(38, 38, 44)) })
 
 	create("TextLabel", {
 		Size = UDim2.fromOffset(150, 22),
-		Position = UDim2.fromOffset(16, 12),
+		Position = UDim2.fromOffset(12, 9),
 		BackgroundTransparency = 1,
 		Text = title,
 		TextColor3 = Color3.fromRGB(235, 235, 240),
@@ -210,17 +220,17 @@ local function makeCard(y, height, title, stateKey)
 	})
 
 	local track = create("TextButton", {
-		Size = UDim2.fromOffset(46, 24),
-		Position = UDim2.new(1, -62, 0, 11),
+		Size = UDim2.fromOffset(42, 22),
+		Position = UDim2.new(1, -52, 0, 9),
 		BackgroundColor3 = Color3.fromRGB(34, 34, 38),
 		AutoButtonColor = false,
 		Text = "",
 		Parent = card,
-	}, { corner(12), stroke(Color3.fromRGB(52, 52, 58)) })
+	}, { corner(11), stroke(Color3.fromRGB(52, 52, 58)) })
 
 	local knob = create("Frame", {
 		Size = UDim2.fromOffset(18, 18),
-		Position = UDim2.fromOffset(3, 3),
+		Position = UDim2.fromOffset(2, 2),
 		BackgroundColor3 = Color3.fromRGB(150, 150, 158),
 		BorderSizePixel = 0,
 		Parent = track,
@@ -231,21 +241,37 @@ local function makeCard(y, height, title, stateKey)
 		if state[stateKey] then
 			tweenService:Create(track, info, { BackgroundColor3 = Color3.fromRGB(120, 120, 130) }):Play()
 			tweenService:Create(knob, info, {
-				Position = UDim2.fromOffset(25, 3),
+				Position = UDim2.fromOffset(22, 2),
 				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 			}):Play()
 		else
 			tweenService:Create(track, info, { BackgroundColor3 = Color3.fromRGB(34, 34, 38) }):Play()
 			tweenService:Create(knob, info, {
-				Position = UDim2.fromOffset(3, 3),
+				Position = UDim2.fromOffset(2, 2),
 				BackgroundColor3 = Color3.fromRGB(150, 150, 158),
 			}):Play()
 		end
 	end
 
+	renders[stateKey] = render
+
 	connect(track.MouseButton1Click, function()
+		if stateKey == "Noclip" and state.NearestEnabled then
+			return
+		end
+
 		state[stateKey] = not state[stateKey]
 		render()
+
+		if stateKey == "NearestEnabled" then
+			if state.NearestEnabled then
+				previousNoclip = state.Noclip
+				state.Noclip = true
+			else
+				state.Noclip = previousNoclip
+			end
+			renders.Noclip()
+		end
 	end)
 
 	return card
@@ -253,8 +279,8 @@ end
 
 local function makeRow(card, y, labelText, defaultValue, minValue, onChange, maxValue)
 	create("TextLabel", {
-		Size = UDim2.fromOffset(70, 30),
-		Position = UDim2.fromOffset(16, y),
+		Size = UDim2.fromOffset(60, 32),
+		Position = UDim2.fromOffset(14, y),
 		BackgroundTransparency = 1,
 		Text = labelText,
 		TextColor3 = Color3.fromRGB(130, 130, 138),
@@ -265,8 +291,8 @@ local function makeRow(card, y, labelText, defaultValue, minValue, onChange, max
 	})
 
 	local box = create("TextBox", {
-		Size = UDim2.new(1, -106, 0, 30),
-		Position = UDim2.fromOffset(90, y),
+		Size = UDim2.new(1, -96, 0, 32),
+		Position = UDim2.fromOffset(82, y),
 		BackgroundColor3 = Color3.fromRGB(26, 26, 30),
 		BorderSizePixel = 0,
 		Text = tostring(defaultValue),
@@ -278,8 +304,8 @@ local function makeRow(card, y, labelText, defaultValue, minValue, onChange, max
 		TextSize = 12,
 		Parent = card,
 	}, {
-		corner(8),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
+		corner(6),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 10) }),
 	})
 
 	local current = defaultValue
@@ -291,12 +317,14 @@ local function makeRow(card, y, labelText, defaultValue, minValue, onChange, max
 		end
 		box.Text = tostring(current)
 	end)
+
+	return box
 end
 
 local function makeSelectRow(card, y, labelText, options, defaultValue, onChange)
 	create("TextLabel", {
-		Size = UDim2.fromOffset(70, 30),
-		Position = UDim2.fromOffset(16, y),
+		Size = UDim2.fromOffset(60, 32),
+		Position = UDim2.fromOffset(14, y),
 		BackgroundTransparency = 1,
 		Text = labelText,
 		TextColor3 = Color3.fromRGB(130, 130, 138),
@@ -307,8 +335,8 @@ local function makeSelectRow(card, y, labelText, options, defaultValue, onChange
 	})
 
 	local button = create("TextButton", {
-		Size = UDim2.new(1, -106, 0, 30),
-		Position = UDim2.fromOffset(90, y),
+		Size = UDim2.new(1, -96, 0, 32),
+		Position = UDim2.fromOffset(82, y),
 		BackgroundColor3 = Color3.fromRGB(26, 26, 30),
 		BorderSizePixel = 0,
 		AutoButtonColor = false,
@@ -319,8 +347,8 @@ local function makeSelectRow(card, y, labelText, options, defaultValue, onChange
 		TextSize = 12,
 		Parent = card,
 	}, {
-		corner(8),
-		create("UIPadding", { PaddingLeft = UDim.new(0, 12) }),
+		corner(6),
+		create("UIPadding", { PaddingLeft = UDim.new(0, 10) }),
 	})
 
 	local index = table.find(options, defaultValue) or 1
@@ -337,51 +365,33 @@ local function makeSelectRow(card, y, labelText, options, defaultValue, onChange
 		button.Text = options[index]
 		onChange(options[index])
 	end)
+
+	return button
 end
 
-local killauraCard = makeCard(52, 130, "Killaura", "Enabled")
+makeCard(homePage, 8, 8, 304, 40, "Killaura", "Enabled")
 
-makeRow(killauraCard, 46, "Distance", state.Distance, 1, function(value)
-	state.Distance = value
-end)
+local speedCard = makeCard(homePage, 8, 54, 304, 40, "Speed", "SpeedEnabled")
 
-makeRow(killauraCard, 84, "Delay", state.Interval, 0.02, function(value)
-	state.Interval = value
-end)
+local speedBox = makeRow(speedCard, 7, "", state.SpeedValue, 0, function(value)
+	state.SpeedValue = value
+end, 500)
+speedBox.Position = UDim2.fromOffset(116, 6)
+speedBox.Size = UDim2.new(1, -178, 0, 28)
 
-local nearestCard = makeCard(192, 206, "Nearest Npc", "NearestEnabled")
+local nearestCard = makeCard(homePage, 8, 100, 304, 40, "Nearest Npc", "NearestEnabled")
 
-makeSelectRow(nearestCard, 46, "Item", ITEM_OPTIONS, state.Item, function(value)
+local itemButton = makeSelectRow(nearestCard, 7, "", ITEM_OPTIONS, state.Item, function(value)
 	state.Item = value
 	lastEquip = 0
 end)
+itemButton.Position = UDim2.fromOffset(116, 6)
+itemButton.Size = UDim2.new(1, -178, 0, 28)
 
-makeRow(nearestCard, 84, "Detect", state.DetectDistance, 1, function(value)
-	state.DetectDistance = value
-end)
-
-makeRow(nearestCard, 122, "Speed", state.Speed, 1, function(value)
-	state.Speed = value
-end)
-
-makeRow(nearestCard, 160, "Height", state.Height, 0, function(value)
-	state.Height = value
-end)
-
-local speedCard = makeCard(408, 130, "Move Speed", "SpeedEnabled")
-
-makeSelectRow(speedCard, 46, "Mode", SPEED_MODES, state.SpeedMode, function(value)
-	state.SpeedMode = value
-end)
-
-makeRow(speedCard, 84, "Speed", state.SpeedValue, 0, function(value)
-	state.SpeedValue = value
-end, 500)
-
-makeCard(548, 46, "Auto Haki", "AutoHaki")
-makeCard(600, 46, "Auto V4", "AutoV4")
-makeCard(652, 46, "Auto V3", "AutoV3")
-makeCard(704, 46, "Noclip", "Noclip")
+makeCard(homePage, 8, 146, 304, 40, "Auto Haki", "AutoHaki")
+makeCard(homePage, 8, 192, 304, 40, "Auto Awakening", "AutoV4")
+makeCard(homePage, 8, 238, 304, 40, "Auto Ability", "AutoV3")
+makeCard(homePage, 8, 284, 304, 40, "Noclip", "Noclip")
 
 local dragging = false
 local dragStart
@@ -407,6 +417,7 @@ connect(main.InputBegan, function(input)
 		startPos = main.Position
 	end
 end)
+
 connect(userInputService.InputChanged, function(input)
 	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
@@ -433,6 +444,78 @@ end)
 
 connect(hideDot.MouseButton1Click, function()
 	main.Visible = false
+end)
+
+local openButton = create("TextButton", {
+	Name = "OpenButton",
+	Size = UDim2.fromOffset(46, 46),
+	Position = UDim2.fromOffset(20, 80),
+	BackgroundColor3 = Color3.fromRGB(14, 14, 16),
+	BorderSizePixel = 0,
+	AutoButtonColor = false,
+	Text = "V",
+	TextColor3 = Color3.fromRGB(235, 235, 240),
+	Font = Enum.Font.GothamBold,
+	TextSize = 20,
+	ZIndex = 10,
+	Parent = screenGui,
+}, { corner(12), stroke(Color3.fromRGB(42, 42, 48)) })
+
+local openInput
+local openDragStart
+local openStartPos
+local openMoved = false
+
+connect(openButton.InputBegan, function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	openInput = input
+	openDragStart = input.Position
+	openStartPos = openButton.Position
+	openMoved = false
+end)
+
+connect(userInputService.InputChanged, function(input)
+	if not openInput then
+		return
+	end
+
+	local isMouse = openInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement
+	if not isMouse and input ~= openInput then
+		return
+	end
+
+	local delta = input.Position - openDragStart
+	if delta.Magnitude > 6 then
+		openMoved = true
+	end
+
+	if openMoved then
+		openButton.Position = UDim2.new(
+			openStartPos.X.Scale,
+			openStartPos.X.Offset + delta.X,
+			openStartPos.Y.Scale,
+			openStartPos.Y.Offset + delta.Y
+		)
+	end
+end)
+
+connect(userInputService.InputEnded, function(input)
+	if not openInput then
+		return
+	end
+
+	local isMouse = openInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseButton1
+	if not isMouse and input ~= openInput then
+		return
+	end
+
+	openInput = nil
+	if not openMoved then
+		main.Visible = not main.Visible
+	end
 end)
 
 local function getNearestEnemy(myPos, maxDistance, ignoredName)
@@ -481,6 +564,8 @@ connect(runService.Heartbeat, function()
 end)
 
 connect(runService.Heartbeat, function(dt)
+	hasTarget = false
+
 	if not state.NearestEnabled then
 		return
 	end
@@ -495,6 +580,8 @@ connect(runService.Heartbeat, function(dt)
 	if not target then
 		return
 	end
+
+	hasTarget = true
 
 	local targetPos = target.Position + Vector3.new(0, state.Height, 0)
 	local offset = targetPos - myRoot.Position
@@ -514,7 +601,7 @@ connect(runService.Heartbeat, function(dt)
 end)
 
 connect(runService.Heartbeat, function()
-	if not state.NearestEnabled then
+	if not state.NearestEnabled or not hasTarget then
 		lastEquip = 0
 		return
 	end
@@ -528,7 +615,7 @@ connect(runService.Heartbeat, function()
 	equipItem(state.Item)
 end)
 
-connect(runService.Heartbeat, function(dt)
+connect(runService.Heartbeat, function()
 	if not state.SpeedEnabled then
 		return
 	end
@@ -545,16 +632,12 @@ connect(runService.Heartbeat, function(dt)
 		return
 	end
 
-	if state.SpeedMode == "CFrame" then
-		root.CFrame = root.CFrame + direction * (state.SpeedValue * dt)
-	else
-		local velocity = root.AssemblyLinearVelocity
-		root.AssemblyLinearVelocity = Vector3.new(
-			direction.X * state.SpeedValue,
-			velocity.Y,
-			direction.Z * state.SpeedValue
-		)
-	end
+	local velocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(
+		direction.X * state.SpeedValue,
+		velocity.Y,
+		direction.Z * state.SpeedValue
+	)
 end)
 
 connect(runService.Heartbeat, function()
