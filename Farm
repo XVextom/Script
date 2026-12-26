@@ -387,14 +387,26 @@ local dragging = false
 local dragStart
 local startPos
 
-connect(titleBar.InputBegan, function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+local TITLE_HEIGHT = 40
+local EDGE_SIZE = 16
+
+main.Active = true
+
+connect(main.InputBegan, function(input)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	local x = input.Position.X - main.AbsolutePosition.X
+	local y = input.Position.Y - main.AbsolutePosition.Y
+	local size = main.AbsoluteSize
+
+	if y <= TITLE_HEIGHT or x <= EDGE_SIZE or x >= size.X - EDGE_SIZE or y >= size.Y - EDGE_SIZE then
 		dragging = true
 		dragStart = input.Position
 		startPos = main.Position
 	end
 end)
-
 connect(userInputService.InputChanged, function(input)
 	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - dragStart
