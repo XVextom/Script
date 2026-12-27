@@ -437,7 +437,7 @@ connect(userInputService.InputEnded, function(input)
 end)
 
 connect(userInputService.InputBegan, function(input)
-	if input.KeyCode == Enum.KeyCode.RightAlt then
+	if input.KeyCode == Enum.KeyCode.RightControl then
 		main.Visible = not main.Visible
 	end
 end)
